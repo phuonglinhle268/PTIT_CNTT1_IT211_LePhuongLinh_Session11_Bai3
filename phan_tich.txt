@@ -1,0 +1,69 @@
+Phân tích logic nghiệp vụ
+
+1. Dữ liệu tồn kho bị cũ (Stale Data)
+Khi A thêm sản phẩm lần đầu:
+stock = 10
+cart quantity = 5
+
+Nhưng sau khi B mua:
+stock thực tế = 7
+
+Nếu ShoppingCartService không đọc lại tồn kho mới nhất từ DB mà dùng dữ liệu cache/cũ:
+10 >= 8
+=> hệ thống sẽ cho phép cập nhật sai.
+
+Kết quả:
+overselling
+bán vượt tồn kho
+tồn kho âm
+
+2. Race Condition khi nhiều người cập nhật cùng lúc
+Ví dụ:
+User A cập nhật lên 8
+User C cập nhật lên 6
+=> Cả hai request cùng đọc: stock = 7
+
+Nếu không khóa transaction hoặc kiểm tra atomic:
+cả 2 cùng pass validation
+tổng thực tế vượt tồn kho
+
+3. Product đã bị xóa khỏi hệ thống
+Tình huống:
+Product vẫn còn trong cart
+Admin xóa product khỏi db
+
+Sau đó user thao tác:
+update quantity
+remove product
+checkout
+
+Nếu service không xử lý: productRepository.findById(id) == null
+=> dễ phát sinh: NullPointerException
+hoặc:
+Product not found in database
+
+4. Quantity âm hoặc bằng 0
+Nếu không validate: updateProductQuantity(userId, productId, 0)
+hoặc:
+addProductToCart(userId, productId, -5)
+
+thì:
+giỏ hàng sai logic
+tổng tiền âm
+lỗi tính toán checkout
+
+5. Giá sản phẩm thay đổi
+Rule yêu cầu: luôn dùng giá hiện hành
+
+Nếu cart lưu giá cũ:
+Giá cũ = 100
+Giá mới = 150
+=> checkout sẽ sai tiền.
+
+6.Ngoại lệ có thể xảy ra
+- Product không tồn tại -> IllegalArgumentException
+- Không đủ tồn kho -> IllegalStateException
+- Quantity <= 0 -> IllegalArgumentException
+- Cart không tồn tại -> IllegalArgumentException
+- Product không có trong cart -> IllegalArgumentException
+- Product bị xóa khỏi db -> NullPointerException/ IllegalArgumentException
